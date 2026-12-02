@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
+</head>
+<body>
+<title>Sorghum WRSI Explorer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout concept: a field-station worksheet. Controls on the left, one map and two charts on the right;
+   on a phone everything stacks in reading order (year, map, years, one cell, assumptions, notes).
+   Colour: one teal ramp for WRSI (the quantity being explored), blue and orange only for the two series. */
+:root {
+  --bg: #f3f6f6; --surface: #ffffff; --ink: #15242b; --muted: #55656d; --line: #dbe2e5;
+  --accent: #0f5f5a; --accent-ink: #ffffff; --accent-soft: #e2f0ef;
+  --nat: #2a6f97; --zone: #bd5f0e; --outside: #e4e9eb; --rain: #b2c1cc; --sel: rgba(15, 95, 90, 0.10); --warn: #9a3d1f;
+  --r0: #e6f2f1; --r1: #b7dcd9; --r2: #86c3be; --r3: #55a8a1; --r4: #2f8780; --r5: #0f5f5a;
+  --font-head: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1417; --surface: #162024; --ink: #e7eff1; --muted: #9aabb3; --line: #2a373d;
+    --accent: #62cbc1; --accent-ink: #06201e; --accent-soft: #1b3030;
+    --nat: #6fb4de; --zone: #f2a65e; --outside: #222d32; --rain: #4d5e69; --sel: rgba(98, 203, 193, 0.14); --warn: #f0a78d;
+    --r0: #1f3c3a; --r1: #2b5a57; --r2: #38786f; --r3: #4c9a93; --r4: #72bdb4; --r5: #a4e0d8;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1417; --surface: #162024; --ink: #e7eff1; --muted: #9aabb3; --line: #2a373d;
+  --accent: #62cbc1; --accent-ink: #06201e; --accent-soft: #1b3030;
+  --nat: #6fb4de; --zone: #f2a65e; --outside: #222d32; --rain: #4d5e69; --sel: rgba(98, 203, 193, 0.14); --warn: #f0a78d;
+  --r0: #1f3c3a; --r1: #2b5a57; --r2: #38786f; --r3: #4c9a93; --r4: #72bdb4; --r5: #a4e0d8;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body);
+  padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1120px; margin: 0 auto; }
+h1, h2, h3 { font-family: var(--font-head); font-weight: 600; margin: 0; text-wrap: balance; }
+h1 { font-size: 1.9rem; line-height: 1.15; letter-spacing: -0.01em; }
+h2 { font-size: 1.05rem; line-height: 1.25; }
+h3 { font-size: 0.95rem; }
+p { margin: 0; }
+.lede { color: var(--muted); max-width: 62ch; margin-top: 8px; }
+.notice { margin-top: 14px; padding: 10px 14px; border: 1px solid var(--line); border-left: 4px solid var(--zone);
+  background: var(--surface); border-radius: 6px; max-width: 78ch; font-size: 0.9rem; }
+.grid { display: flex; flex-direction: column; gap: 16px; margin-top: 20px; }
+.col-left, .col-right { display: contents; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.card > header { margin-bottom: 12px; }
+.card .sub { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
+#c-main { order: 1; } #c-map { order: 2; } #c-series { order: 3; } #c-cell { order: 4; } #c-assume { order: 5; } #c-how { order: 6; }
+@media (min-width: 980px) {
+  .grid { flex-direction: row; align-items: flex-start; }
+  .col-left { display: flex; flex-direction: column; gap: 16px; width: 320px; flex: none; }
+  .col-right { display: flex; flex-direction: column; gap: 16px; flex: 1; min-width: 0; }
+  .card { order: 0 !important; }
+}
+/* year + mask */
+.year-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.year-big { font: 600 2.4rem/1 var(--font-head); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+label, legend { font-weight: 500; font-size: 0.88rem; }
+input[type="range"] { width: 100%; accent-color: var(--accent); margin: 10px 0 2px; height: 28px; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+button, .seg label { font: 500 0.85rem var(--font-body); }
+button { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 7px 12px; cursor: pointer; min-height: 36px; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+fieldset { border: 0; padding: 0; margin: 18px 0 0; min-width: 0; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { text-align: center; padding: 9px 6px; cursor: pointer; background: var(--surface); }
+.seg input:checked + label { background: var(--accent); color: var(--accent-ink); }
+.seg input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: -3px; }
+.hint { color: var(--muted); font-size: 0.82rem; margin-top: 8px; }
+/* tiles */
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.tile { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+.tile .k { font-size: 0.78rem; color: var(--muted); }
+.tile .v { font: 600 1.6rem/1.15 var(--font-head); font-variant-numeric: tabular-nums; }
+.tile .d { font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) { .tile .v { font-size: 1.25rem; } .tiles { gap: 6px; } .tile { padding: 8px; } }
+/* map */
+.mapwrap { position: relative; max-width: 640px; margin: 0 auto; }
+canvas#map { display: block; width: 100%; cursor: crosshair; border-radius: 6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: 0.8rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); flex: none; }
+.sw.hatch { background: repeating-linear-gradient(45deg, transparent 0 3px, var(--muted) 3px 4px); }
+/* charts */
+.chart { width: 100%; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 4px 0 10px; font-size: 0.82rem; color: var(--muted); }
+.key span { display: inline-flex; align-items: center; gap: 6px; }
+.key svg { width: 26px; height: 12px; flex: none; }
+.caption { margin-top: 10px; font-size: 0.9rem; }
+.tip { position: fixed; z-index: 20; pointer-events: none; background: var(--ink); color: var(--bg); padding: 6px 9px; border-radius: 6px;
+  font-size: 0.78rem; line-height: 1.4; max-width: 240px; font-variant-numeric: tabular-nums; }
+/* sliders */
+.ctl { margin-top: 14px; }
+.ctl:first-of-type { margin-top: 0; }
+.ctl .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ctl output { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 0.88rem; }
+.ctl .help { color: var(--muted); font-size: 0.8rem; }
+.summary { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.summary div { display: flex; justify-content: space-between; gap: 8px; }
+.summary .def { color: var(--muted); }
+/* notes */
+details { border-top: 1px solid var(--line); padding: 10px 0; }
+details:first-of-type { border-top: 0; padding-top: 0; }
+summary { cursor: pointer; font-weight: 600; font-size: 0.92rem; }
+details p, details ul { margin-top: 8px; font-size: 0.88rem; color: var(--ink); }
+details ul { padding-left: 1.2em; }
+details li { margin-top: 4px; }
+.err { padding: 14px; border: 1px solid var(--warn); border-radius: 8px; color: var(--warn); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Sorghum WRSI Explorer</h1>
+    <p class="lede">How much of its water need does sorghum receive in Senegal? Change the soil, the crop and the area you look at, then watch each year from 2000 to 2020 respond.</p>
+    <p class="notice" role="note"><strong>Teaching data.</strong> Rainfall and evaporation here are synthetic, built to resemble Senegal's climate, and the sorghum zone is a rough stand-in. The years are labels. Nothing on this page describes a real season.</p>
+  </header>
+
+  <main class="grid" id="app">
+    <div class="col-left">
+      <section class="card" id="c-main" aria-labelledby="h-main">
+        <header><h2 id="h-main">Year and area</h2></header>
+        <div class="year-row">
+          <label for="s-year">Year</label>
+          <output class="year-big" id="year-out" for="s-year">2015</output>
+        </div>
+        <input type="range" id="s-year" min="2000" max="2020" step="1" value="2015" aria-describedby="year-hint">
+        <div class="btns">
+          <button type="button" id="b-prev" aria-label="Previous year">&larr; Prev</button>
+          <button type="button" id="b-play" class="primary">Play years</button>
+          <button type="button" id="b-next" aria-label="Next year">Next &rarr;</button>
+        </div>
+        <p class="hint" id="year-hint"></p>
+        <fieldset>
+          <legend>Area shown on the map</legend>
+          <div class="seg">
+            <input type="radio" name="mask" id="m-all" value="all"><label for="m-all">All Senegal</label>
+            <input type="radio" name="mask" id="m-zone" value="zone" checked><label for="m-zone">Sorghum zone</label>
+          </div>
+          <p class="hint">The zone is a rough south and south-east belt used as a stand-in for the livelihood-zone map. Cells outside it are greyed out.</p>
+        </fieldset>
+      </section>
+
+      <section class="card" id="c-assume" aria-labelledby="h-assume">
+        <header>
+          <h2 id="h-assume">Assumptions to change</h2>
+          <p class="sub">Every chart updates as you drag.</p>
+        </header>
+        <div class="btns" style="margin: 0 0 14px">
+          <button type="button" data-preset="sandy">Sandy soil</button>
+          <button type="button" data-preset="storms">Stormy rain</button>
+          <button type="button" data-preset="wet">Moist at sowing</button>
+          <button type="button" id="b-reset">Reset</button>
+        </div>
+        <div id="sliders"></div>
+        <div class="summary" id="summary" aria-live="polite"></div>
+      </section>
+    </div>
+
+    <div class="col-right">
+      <section class="card" id="c-map" aria-labelledby="h-map">
+        <header>
+          <h2 id="h-map">Water requirement satisfaction by cell, <span id="map-year">2015</span></h2>
+          <p class="sub">Each square is 0.25&deg; (about 28 km). Click one to follow it through the season below.</p>
+        </header>
+        <div class="tiles" id="tiles"></div>
+        <div class="mapwrap">
+          <canvas id="map" tabindex="0" role="img" aria-label="Map of sorghum WRSI by cell. Use the arrow keys to move between cells."></canvas>
+        </div>
+        <div class="legend" id="legend"></div>
+      </section>
+
+      <section class="card" id="c-series" aria-labelledby="h-series">
+        <header>
+          <h2 id="h-series">Year by year</h2>
+          <p class="sub">Average WRSI over cells that had a sowing trigger, and the share of area that never did. Click a year to select it.</p>
+        </header>
+        <div class="key">
+          <span><svg viewBox="0 0 26 12" aria-hidden="true"><line x1="1" y1="6" x2="25" y2="6" stroke="var(--nat)" stroke-width="2"/><circle cx="13" cy="6" r="3.5" fill="var(--nat)"/></svg>All Senegal</span>
+          <span><svg viewBox="0 0 26 12" aria-hidden="true"><line x1="1" y1="6" x2="25" y2="6" stroke="var(--zone)" stroke-width="2" stroke-dasharray="4 3"/><rect x="9.5" y="2.5" width="7" height="7" fill="var(--zone)"/></svg>Sorghum zone (stand-in)</span>
+        </div>
+        <div class="chart" id="series"></div>
+      </section>
+
+      <section class="card" id="c-cell" aria-labelledby="h-cell">
+        <header>
+          <h2 id="h-cell">One cell through the season</h2>
+          <p class="sub" id="cell-sub"></p>
+        </header>
+        <div class="key">
+          <span><svg viewBox="0 0 26 12" aria-hidden="true"><rect x="8" y="1" width="10" height="10" fill="var(--rain)"/></svg>Rain per dekad</span>
+          <span><svg viewBox="0 0 26 12" aria-hidden="true"><line x1="1" y1="6" x2="25" y2="6" stroke="var(--nat)" stroke-width="2.2"/></svg>Water the crop needs (ETc)</span>
+          <span><svg viewBox="0 0 26 12" aria-hidden="true"><line x1="1" y1="6" x2="25" y2="6" stroke="var(--zone)" stroke-width="2.2" stroke-dasharray="5 3"/></svg>Water it gets (AET)</span>
+          <span><svg viewBox="0 0 26 12" aria-hidden="true"><line x1="1" y1="6" x2="25" y2="6" stroke="var(--ink)" stroke-width="1.8" stroke-dasharray="1.5 3" stroke-linecap="round"/></svg>Soil water</span>
+        </div>
+        <div class="chart" id="cellchart"></div>
+        <p class="caption" id="cell-caption" aria-live="polite"></p>
+      </section>
+
+    <section class="card" id="c-how" aria-labelledby="h-how">
+      <header><h2 id="h-how">How the model works</h2></header>
+      <details open>
+        <summary>When is the crop sown?</summary>
+        <p>Scanning from 1 June to 31 August, sowing is triggered at the first 10-day period (dekad) with enough rain (25 mm by default) when the next two dekads bring at least 20 mm more. That rule screens out a false start: a single early shower followed by dry weather. Cells where it never triggers are hatched on the map. That is not the same as crop failure; it only means the rule found no sowing date.</p>
+      </details>
+      <details>
+        <summary>How much water does the crop need?</summary>
+        <p>Need (ETc) is the atmosphere's demand (PET) multiplied by a crop coefficient that rises from 0.3 at emergence to 1.0 at flowering and falls to 0.55 as the grain dries. The season lasts 12 dekads (120 days) unless you change it.</p>
+      </details>
+      <details>
+        <summary>What is the soil bucket?</summary>
+        <p>The root zone is a bucket. Rain fills it, the crop drinks from it, and anything above capacity drains away. The crop drinks freely while the bucket holds more than the stress level (capacity &times; (1 &minus; usable share)). Below that it takes less than it needs, and every missing millimetre lowers WRSI.</p>
+      </details>
+      <details>
+        <summary>What does WRSI mean?</summary>
+        <p>WRSI = 100 &times; water the crop actually used &divide; water it needed, summed over the season. 100 means no shortfall. 50 means half the need was met. It is a water-stress indicator, not a yield forecast.</p>
+      </details>
+      <details>
+        <summary>What this model leaves out</summary>
+        <ul>
+          <li>Real weather. Rainfall and evaporation are synthetic, so which years are bad here says nothing about real years.</li>
+          <li>Soil differences. Every cell has the same capacity. Real soils vary a lot.</li>
+          <li>Root growth. The store is full depth from day one, and by default it starts empty. That is why a bigger store can slightly lower WRSI until you raise "soil water at sowing".</li>
+          <li>Anything but water: fertility, pests, heat, variety, and the farmer's own sowing decisions.</li>
+          <li>Detail finer than a dekad. A week-long dry spell inside a wet dekad is invisible.</li>
+        </ul>
+        <p>The full Student Guide, with exercises and instructions for using real rainfall data, comes with the Python version of this simulator.</p>
+      </details>
+    </section>
+    </div>
+  </main>
+  <div id="tip" class="tip" hidden></div>
+</div>
+
+<script>
+/* WRSI model: JavaScript port of wrsi_sim/model.py (same algorithm, one cell at a time).
+   Works in the browser and in Node (module.exports). */
+(function (root) {
+  "use strict";
+  var DEKADS = 36;
+
+  function defaultParams() {
+    return {
+      lgp: 12, sosLo: 16, sosHi: 24, sosFirst: 25, sosNext2: 20,
+      fInit: 0.2, fDev: 0.3, fMid: 0.3, kcInit: 0.3, kcMid: 1.0, kcEnd: 0.55,
+      whc: 100, p: 0.5, initSW: 0, runoff: 0
+    };
+  }
+
+  function kcCurve(P) {
+    var n = P.lgp, kc = new Float64Array(n);
+    var t1 = P.fInit, t2 = P.fInit + P.fDev, t3 = P.fInit + P.fDev + P.fMid;
+    for (var i = 0; i < n; i++) {
+      var t = (i + 0.5) / n;
+      if (t < t1) kc[i] = P.kcInit;
+      else if (t < t2) kc[i] = P.kcInit + (P.kcMid - P.kcInit) * (t - t1) / (t2 - t1);
+      else if (t < t3) kc[i] = P.kcMid;
+      else kc[i] = P.kcMid + (P.kcEnd - P.kcMid) * (t - t3) / (1 - t3);
+    }
+    return kc;
+  }
+
+  function b64ToU16(s) {
+    var bin = (typeof atob === "function") ? atob(s) : Buffer.from(s, "base64").toString("binary");
+    var n = bin.length >> 1, out = new Uint16Array(n);
+    for (var i = 0; i < n; i++) out[i] = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+    return out;
+  }
+
+  /* raw = parsed data.json: [ {meta}, {year, rain_b64}, ... ] */
+  function prepare(raw) {
+    var meta = raw[0].meta, nc = meta.cells.row.length;
+    var petU = b64ToU16(meta.pet_clim_b64), petClim = new Float32Array(petU.length);
+    for (var i = 0; i < petU.length; i++) petClim[i] = petU[i] * meta.scale_pet;
+    var rain = [];
+    for (var k = 1; k < raw.length; k++) {
+      var u = b64ToU16(raw[k].rain_b64), f = new Float32Array(u.length);
+      for (var j = 0; j < u.length; j++) f[j] = u[j] * meta.scale_rain;
+      rain.push(f);
+    }
+    return {
+      meta: meta, nc: nc, years: meta.years, rain: rain, petClim: petClim, petFac: meta.pet_year_factor,
+      zone: Uint8Array.from(meta.zone), land: new Uint8Array(nc).fill(1), w: Float64Array.from(meta.cos_lat_weight)
+    };
+  }
+
+  function startOfSeason(D, yi, c, P) {
+    var R = D.rain[yi], n = D.nc, lo = P.sosLo - 1;
+    var hi = Math.min(P.sosHi - 1, DEKADS - P.lgp);      // whole season must fit in the calendar year
+    for (var d = lo; d <= hi; d++) {
+      if (R[d * n + c] >= P.sosFirst && (R[(d + 1) * n + c] + R[(d + 2) * n + c]) >= P.sosNext2) return d;
+    }
+    return -1;
+  }
+
+  /* One cell, one year. tr (optional) = {etc, aet, sw, ks} arrays of length 36 to fill. */
+  function simulateCell(D, yi, c, P, kc, tr) {
+    var sos = startOfSeason(D, yi, c, P);
+    if (sos < 0) return { sos: -1, wrsi: NaN, sumEtc: 0, sumAet: 0, seasonRain: 0, drainage: 0, swEnd: 0, residual: 0 };
+    var n = D.nc, R = D.rain[yi], fac = D.petFac[yi];
+    var whc = P.whc, thresh = Math.max((1 - P.p) * whc, 1e-9);
+    var sw0 = P.initSW * whc, sw = sw0, sumE = 0, sumA = 0, rainIn = 0, drain = 0, runoff = 0;
+    for (var k = 0; k < P.lgp; k++) {
+      var d = sos + k, r = R[d * n + c];
+      var etc = kc[k] * D.petClim[d * n + c] * fac;
+      var ro = r * P.runoff, avail = sw + (r - ro);
+      var ks = Math.min(1, Math.max(0, avail / thresh));
+      var aet = Math.min(ks * etc, avail);
+      var swn = Math.min(whc, Math.max(0, avail - aet));
+      drain += avail - aet - swn; runoff += ro; sw = swn;
+      sumE += etc; sumA += aet; rainIn += r;
+      if (tr) { tr.etc[d] = etc; tr.aet[d] = aet; tr.sw[d] = sw; tr.ks[d] = ks; }
+    }
+    return {
+      sos: sos, wrsi: sumE > 0 ? 100 * sumA / sumE : NaN, sumEtc: sumE, sumAet: sumA, seasonRain: rainIn,
+      drainage: drain, swEnd: sw, residual: sw0 + rainIn - runoff - sumA - drain - sw
+    };
+  }
+
+  function runAll(D, P) {
+    var ny = D.years.length, nc = D.nc, kc = kcCurve(P);
+    var wrsi = new Float32Array(ny * nc), sos = new Int8Array(ny * nc), rain = new Float32Array(ny * nc);
+    var maxRes = 0;
+    for (var y = 0; y < ny; y++) for (var c = 0; c < nc; c++) {
+      var r = simulateCell(D, y, c, P, kc, null), i = y * nc + c;
+      wrsi[i] = r.wrsi; sos[i] = r.sos; rain[i] = r.seasonRain;
+      if (Math.abs(r.residual) > maxRes) maxRes = Math.abs(r.residual);
+    }
+    return { wrsi: wrsi, sos: sos, seasonRain: rain, maxResidual: maxRes };
+  }
+
+  /* Cos-latitude weighted mean WRSI over planted cells and % of area with no start, for one mask (Uint8Array). */
+  function yearStats(D, res, mask, yi) {
+    var nc = D.nc, sw = 0, swp = 0, sa = 0, san = 0;
+    for (var c = 0; c < nc; c++) {
+      if (!mask[c]) continue;
+      var w = D.w[c], v = res.wrsi[yi * nc + c];
+      sa += w;
+      if (isNaN(v)) san += w; else { sw += w * v; swp += w; }
+    }
+    return { mean: swp > 0 ? sw / swp : NaN, pctNoStart: sa > 0 ? 100 * san / sa : NaN };
+  }
+
+  function allStats(D, res, mask) {
+    var out = [];
+    for (var y = 0; y < D.years.length; y++) out.push(yearStats(D, res, mask, y));
+    return out;
+  }
+
+  var api = { DEKADS: DEKADS, defaultParams: defaultParams, kcCurve: kcCurve, prepare: prepare, startOfSeason: startOfSeason,
+              simulateCell: simulateCell, runAll: runAll, yearStats: yearStats, allStats: allStats };
+  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WRSI = api;
+})(typeof window !== "undefined" ? window : globalThis);
+
+</script>
+<script>
+(function () {
+  "use strict";
+  var M = window.WRSI;
+  var $ = function (id) { return document.getElementById(id); };
+  var D, RES, NAT, ZONE, DEF_NAT, DEF_ZONE, IDX, NX, NY;
+  var S = { yi: 0, mask: "zone", P: M.defaultParams(), cell: 0, timer: null };
+  var BIN_LABELS = ["under 50", "50–60", "60–70", "70–80", "80–90", "90–100"];
+  var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var MDAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+  function css(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+  function dekadRange(d) { var m = Math.floor((d - 1) / 3), q = (d - 1) % 3; return [1, 11, 21][q] + "–" + (q < 2 ? [10, 20][q] : MDAYS[m]) + " " + MON[m]; }
+  function fmt(v, n) { return isFinite(v) ? v.toFixed(n === undefined ? 1 : n) : "–"; }
+  function latLon(c) {
+    var la = D.meta.lats[D.meta.cells.row[c]], lo = D.meta.lons[D.meta.cells.col[c]];
+    return Math.abs(la).toFixed(2) + "°" + (la >= 0 ? "N" : "S") + ", " + Math.abs(lo).toFixed(2) + "°" + (lo >= 0 ? "E" : "W");
+  }
+  function bin(v) { return v < 50 ? 0 : v < 60 ? 1 : v < 70 ? 2 : v < 80 ? 3 : v < 90 ? 4 : 5; }
+  function avg(arr) { var s = 0, n = 0; arr.forEach(function (x) { if (isFinite(x.mean)) { s += x.mean; n++; } }); return n ? s / n : NaN; }
+  function inShown(c) { return S.mask === "all" || D.zone[c] === 1; }
+
+  /* ---------- sliders ---------- */
+  var SL = [
+    { k: "whc", label: "Soil water capacity", min: 30, max: 200, step: 5, f: function (v) { return v + " mm"; }, help: "How much water the root zone can hold. Sandy soils hold less." },
+    { k: "lgp", label: "Crop cycle", min: 8, max: 15, step: 1, f: function (v) { return v + " dekads (" + v * 10 + " days)"; }, help: "A longer cycle needs water for longer, and must start early enough to finish by 31 December." },
+    { k: "p", label: "Water usable before stress", min: 0.2, max: 0.8, step: 0.05, f: function (v) { return Math.round(v * 100) + "% of the store"; }, help: function (P) { return "The crop is stressed once soil water falls below " + Math.round((1 - P.p) * P.whc) + " mm."; } },
+    { k: "runoff", label: "Rain lost to runoff", min: 0, max: 0.4, step: 0.05, f: function (v) { return Math.round(v * 100) + "%"; }, help: "Heavy storms on hard ground run off before soaking in." },
+    { k: "initSW", label: "Soil water at sowing", min: 0, max: 1, step: 0.1, f: function (v) { return Math.round(v * 100) + "% full"; }, help: "How full the store is on sowing day." },
+    { k: "sosFirst", label: "Rain needed to trigger sowing", min: 10, max: 40, step: 5, f: function (v) { return v + " mm in one dekad"; }, help: "Plus 20 mm over the following two dekads." }
+  ];
+  function buildSliders() {
+    var host = $("sliders"), P = S.P;
+    SL.forEach(function (s) {
+      var d = document.createElement("div"); d.className = "ctl";
+      d.innerHTML = '<div class="row"><label for="s-' + s.k + '">' + s.label + '</label><output id="o-' + s.k + '" for="s-' + s.k + '"></output></div>' +
+        '<input type="range" id="s-' + s.k + '" min="' + s.min + '" max="' + s.max + '" step="' + s.step + '" value="' + P[s.k] + '">' +
+        '<div class="help" id="h-' + s.k + '"></div>';
+      host.appendChild(d);
+      $("s-" + s.k).addEventListener("input", function (e) { S.P[s.k] = parseFloat(e.target.value); refreshSliderText(); recompute(); });
+    });
+    refreshSliderText();
+  }
+  function refreshSliderText() {
+    SL.forEach(function (s) {
+      $("o-" + s.k).textContent = s.f(S.P[s.k]);
+      $("h-" + s.k).textContent = typeof s.help === "function" ? s.help(S.P) : s.help;
+      $("s-" + s.k).value = S.P[s.k];
+    });
+  }
+  var PRESETS = { sandy: { whc: 60 }, storms: { runoff: 0.2 }, wet: { initSW: 0.5 } };
+
+  /* ---------- computation ---------- */
+  function recompute() {
+    RES = M.runAll(D, S.P);
+    NAT = M.allStats(D, RES, D.land);
+    ZONE = M.allStats(D, RES, D.zone);
+    renderAll();
+  }
+  function renderAll() { renderYear(); renderTiles(); renderSummary(); drawMap(); drawSeries(); drawCell(); }
+
+  /* ---------- year, tiles, summary ---------- */
+  function renderYear() {
+    var y = D.years[S.yi];
+    $("year-out").textContent = y; $("s-year").value = y; $("map-year").textContent = y;
+  }
+  function tile(k, v, d) { return '<div class="tile"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="d">' + d + "</div></div>"; }
+  function delta(v, a) { return isFinite(v) && isFinite(a) ? (v - a >= 0 ? "+" : "−") + Math.abs(v - a).toFixed(1) + " vs 21-year mean" : "no data"; }
+  function renderTiles() {
+    var n = NAT[S.yi], z = ZONE[S.yi], shown = S.mask === "all" ? n : z;
+    $("tiles").innerHTML =
+      tile("All Senegal", fmt(n.mean) + "%", delta(n.mean, avg(NAT))) +
+      tile("Sorghum zone", fmt(z.mean) + "%", delta(z.mean, avg(ZONE))) +
+      tile("No sowing trigger", fmt(shown.pctNoStart) + "%", "of " + (S.mask === "all" ? "Senegal" : "zone") + " area");
+  }
+  function renderSummary() {
+    var z = avg(ZONE), n = avg(NAT), dz = avg(DEF_ZONE), dn = avg(DEF_NAT);
+    $("summary").innerHTML =
+      "<div><span>21-year mean, sorghum zone</span><strong>" + fmt(z) + "%</strong></div><div class='def'><span>with default assumptions</span><span>" + fmt(dz) + "%</span></div>" +
+      "<div style='margin-top:8px'><span>21-year mean, all Senegal</span><strong>" + fmt(n) + "%</strong></div><div class='def'><span>with default assumptions</span><span>" + fmt(dn) + "%</span></div>";
+  }
+
+  /* ---------- map ---------- */
+  function drawLegend() {
+    var h = "";
+    for (var i = 0; i < 6; i++) h += '<span><i class="sw" style="background:var(--r' + i + ')"></i>' + BIN_LABELS[i] + "</span>";
+    h += '<span><i class="sw hatch"></i>no sowing trigger</span><span><i class="sw" style="background:var(--outside)"></i>outside area</span>';
+    $("legend").innerHTML = '<span style="font-weight:600;color:var(--ink)">WRSI (%)</span>' + h;
+  }
+  function drawMap() {
+    var cvs = $("map"), W = Math.floor(cvs.parentElement.clientWidth);
+    if (W < 10) return;
+    var cs = W / NX, H = Math.round(cs * NY), dpr = window.devicePixelRatio || 1;
+    cvs.width = Math.round(W * dpr); cvs.height = Math.round(H * dpr); cvs.style.height = H + "px";
+    var g = cvs.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    var ramp = [0, 1, 2, 3, 4, 5].map(function (i) { return css("--r" + i); });
+    var outside = css("--outside"), muted = css("--muted"), surface = css("--surface"), ink = css("--ink");
+    var cells = D.meta.cells, nc = D.nc;
+    for (var c = 0; c < nc; c++) {
+      var x = cells.col[c] * cs, y = (NY - 1 - cells.row[c]) * cs, v = RES.wrsi[S.yi * nc + c];
+      if (!inShown(c)) { g.fillStyle = outside; g.fillRect(x + 0.5, y + 0.5, cs - 1, cs - 1); continue; }
+      if (isNaN(v)) {
+        g.fillStyle = surface; g.fillRect(x + 0.5, y + 0.5, cs - 1, cs - 1);
+        g.save(); g.beginPath(); g.rect(x + 0.5, y + 0.5, cs - 1, cs - 1); g.clip();
+        g.strokeStyle = muted; g.lineWidth = 1; g.beginPath();
+        for (var t = -cs; t < cs * 2; t += 5) { g.moveTo(x + t, y + cs); g.lineTo(x + t + cs, y); }
+        g.stroke(); g.restore();
+      } else { g.fillStyle = ramp[bin(v)]; g.fillRect(x + 0.5, y + 0.5, cs - 1, cs - 1); }
+    }
+    var lon0 = D.meta.lons[0] - 0.125, lat1 = D.meta.lats[NY - 1] + 0.125, deg = cs / 0.25;
+    function poly(pts, dash) {
+      g.beginPath(); pts.forEach(function (p, i) { var px = (p[0] - lon0) * deg, py = (lat1 - p[1]) * deg; i ? g.lineTo(px, py) : g.moveTo(px, py); });
+      g.closePath(); g.setLineDash(dash); g.strokeStyle = muted; g.lineWidth = 1; g.stroke(); g.setLineDash([]);
+    }
+    poly(D.meta.outline, []); poly(D.meta.gambia, [2, 3]);
+    var sx = cells.col[S.cell] * cs, sy = (NY - 1 - cells.row[S.cell]) * cs;
+    g.lineWidth = 4; g.strokeStyle = surface; g.strokeRect(sx + 1, sy + 1, cs - 2, cs - 2);
+    g.lineWidth = 2; g.strokeStyle = ink; g.strokeRect(sx + 1, sy + 1, cs - 2, cs - 2);
+    cvs.setAttribute("aria-label", "Map of sorghum WRSI by cell for " + D.years[S.yi] + ". Selected cell " + latLon(S.cell) + ". Use the arrow keys to move between cells.");
+  }
+  function cellAtEvent(e) {
+    var r = $("map").getBoundingClientRect();
+    var col = Math.floor((e.clientX - r.left) / r.width * NX), row = NY - 1 - Math.floor((e.clientY - r.top) / r.height * NY);
+    if (col < 0 || col >= NX || row < 0 || row >= NY) return -1;
+    return IDX[row * NX + col];
+  }
+  function showTip(e, html) {
+    var t = $("tip"); t.innerHTML = html; t.hidden = false;
+    var w = t.offsetWidth, h = t.offsetHeight, x = e.clientX + 14, y = e.clientY + 14;
+    if (x + w > window.innerWidth - 8) x = e.clientX - w - 14;
+    if (y + h > window.innerHeight - 8) y = e.clientY - h - 14;
+    t.style.left = Math.max(8, x) + "px"; t.style.top = Math.max(8, y) + "px";
+  }
+  function hideTip() { $("tip").hidden = true; }
+  function cellTipHtml(c) {
+    var i = S.yi * D.nc + c, v = RES.wrsi[i], inz = D.zone[c] === 1;
+    var h = "<b>" + latLon(c) + "</b><br>" + (inz ? "In sorghum zone" : "Outside sorghum zone") + "<br>";
+    h += isNaN(v) ? "No sowing trigger" : "WRSI " + v.toFixed(0) + "%<br>Sown " + dekadRange(RES.sos[i] + 1) + "<br>Season rain " + RES.seasonRain[i].toFixed(0) + " mm";
+    return h;
+  }
+  function selectCell(c) { if (c >= 0) { S.cell = c; drawMap(); drawCell(); } }
+  function wireMap() {
+    var cvs = $("map");
+    cvs.addEventListener("pointermove", function (e) { var c = cellAtEvent(e); if (c < 0) hideTip(); else showTip(e, cellTipHtml(c)); });
+    cvs.addEventListener("pointerleave", hideTip);
+    cvs.addEventListener("click", function (e) { selectCell(cellAtEvent(e)); });
+    cvs.addEventListener("keydown", function (e) {
+      var d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      var col = D.meta.cells.col[S.cell], row = D.meta.cells.row[S.cell];
+      for (var k = 1; k <= 3; k++) {
+        var cc = col + d[0] * k, rr = row + d[1] * k;
+        if (cc < 0 || cc >= NX || rr < 0 || rr >= NY) break;
+        var t = IDX[rr * NX + cc]; if (t >= 0) { selectCell(t); break; }
+      }
+    });
+  }
+
+  /* ---------- year-by-year chart ---------- */
+  function drawSeries() {
+    var host = $("series"), W = Math.max(280, host.clientWidth), narrow = W < 520, ny = D.years.length;
+    var m = { l: 40, r: narrow ? 10 : 112, t: 20 }, H1 = narrow ? 170 : 210, gap = 34, H2 = 76, XA = 26;
+    var H = m.t + H1 + gap + H2 + XA, pw = W - m.l - m.r, cw = pw / ny;
+    var vals = NAT.concat(ZONE).map(function (s) { return s.mean; }).filter(isFinite);
+    var ymin = Math.max(0, Math.floor((Math.min.apply(null, vals) - 4) / 10) * 10), ymax = 100;
+    var ys = function (v) { return m.t + H1 * (1 - (v - ymin) / (ymax - ymin)); };
+    var xs = function (i) { return m.l + (i + 0.5) * cw; };
+    var bmax = Math.max(5, Math.ceil(Math.max.apply(null, NAT.concat(ZONE).map(function (s) { return s.pctNoStart; })) / 5) * 5);
+    var b0 = m.t + H1 + gap, bs = function (v) { return b0 + H2 * (1 - v / bmax); };
+    var grid = css("--line"), muted = css("--muted"), natC = css("--nat"), zoneC = css("--zone"), sel = css("--sel"), surface = css("--surface"), ink = css("--ink");
+    var s = '<svg viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="Line chart of mean WRSI by year for all Senegal and the sorghum zone, with bars below for the share of area with no sowing trigger.">';
+    s += '<rect x="' + (m.l + S.yi * cw) + '" y="' + m.t + '" width="' + cw + '" height="' + H1 + '" fill="' + sel + '"/>';
+    s += '<rect x="' + (m.l + S.yi * cw) + '" y="' + b0 + '" width="' + cw + '" height="' + H2 + '" fill="' + sel + '"/>';
+    for (var v = ymin; v <= ymax; v += 10) {
+      s += '<line x1="' + m.l + '" x2="' + (m.l + pw) + '" y1="' + ys(v) + '" y2="' + ys(v) + '" stroke="' + grid + '"/>';
+      s += '<text x="' + (m.l - 6) + '" y="' + (ys(v) + 4) + '" text-anchor="end" font-size="11" fill="' + muted + '">' + v + "</text>";
+    }
+    s += '<text x="' + m.l + '" y="10" font-size="11" fill="' + muted + '">Mean WRSI (%)</text>';
+    function path(arr, color, dash) {
+      var d = "", pen = false;
+      arr.forEach(function (st, i) { if (!isFinite(st.mean)) { pen = false; return; } d += (pen ? "L" : "M") + xs(i).toFixed(1) + " " + ys(st.mean).toFixed(1); pen = true; });
+      return '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="2" ' + (dash ? 'stroke-dasharray="5 4" ' : "") + 'stroke-linejoin="round"/>';
+    }
+    s += path(NAT, natC, false) + path(ZONE, zoneC, true);
+    NAT.forEach(function (st, i) { if (isFinite(st.mean)) s += '<circle cx="' + xs(i) + '" cy="' + ys(st.mean) + '" r="' + (i === S.yi ? 5.5 : 3) + '" fill="' + natC + '" stroke="' + surface + '" stroke-width="' + (i === S.yi ? 2 : 0) + '"/>'; });
+    ZONE.forEach(function (st, i) { if (isFinite(st.mean)) { var r = i === S.yi ? 5 : 3; s += '<rect x="' + (xs(i) - r) + '" y="' + (ys(st.mean) - r) + '" width="' + 2 * r + '" height="' + 2 * r + '" fill="' + zoneC + '" stroke="' + surface + '" stroke-width="' + (i === S.yi ? 2 : 0) + '"/>'; } });
+    if (!narrow) {
+      var ln = NAT[ny - 1].mean, lz = ZONE[ny - 1].mean, yn = ys(ln), yz = ys(lz);
+      if (isFinite(ln) && isFinite(lz)) { if (Math.abs(yn - yz) < 15) { var mid = (yn + yz) / 2, up = yn < yz; yn = mid + (up ? -8 : 8); yz = mid + (up ? 8 : -8); } }
+      if (isFinite(ln)) s += '<text x="' + (xs(ny - 1) + 12) + '" y="' + (yn + 4) + '" font-size="11.5" fill="' + ink + '">All Senegal</text>';
+      if (isFinite(lz)) s += '<text x="' + (xs(ny - 1) + 12) + '" y="' + (yz + 4) + '" font-size="11.5" fill="' + ink + '">Sorghum zone</text>';
+    }
+    s += '<text x="' + m.l + '" y="' + (b0 - 10) + '" font-size="11" fill="' + muted + '">Area with no sowing trigger (%)</text>';
+    [0, bmax].forEach(function (v) {
+      s += '<line x1="' + m.l + '" x2="' + (m.l + pw) + '" y1="' + bs(v) + '" y2="' + bs(v) + '" stroke="' + grid + '"/>';
+      s += '<text x="' + (m.l - 6) + '" y="' + (bs(v) + 4) + '" text-anchor="end" font-size="11" fill="' + muted + '">' + v + "</text>";
+    });
+    var bw = Math.max(2, Math.min(10, cw / 2 - 2));
+    for (var i = 0; i < ny; i++) {
+      var a = NAT[i].pctNoStart, b = ZONE[i].pctNoStart;
+      if (a > 0) s += '<rect x="' + (xs(i) - bw - 0.5) + '" y="' + bs(a) + '" width="' + bw + '" height="' + (bs(0) - bs(a)) + '" rx="1.5" fill="' + natC + '"/>';
+      if (b > 0) s += '<rect x="' + (xs(i) + 0.5) + '" y="' + bs(b) + '" width="' + bw + '" height="' + (bs(0) - bs(b)) + '" rx="1.5" fill="' + zoneC + '"/>';
+      var yr = D.years[i];
+      if (narrow ? (yr % 5 === 0) : (yr % 2 === 0)) s += '<text x="' + xs(i) + '" y="' + (b0 + H2 + 17) + '" text-anchor="middle" font-size="11" fill="' + (i === S.yi ? ink : muted) + '" font-weight="' + (i === S.yi ? 600 : 400) + '">' + yr + "</text>";
+    }
+    for (var j = 0; j < ny; j++) s += '<rect class="hit" data-i="' + j + '" x="' + (m.l + j * cw) + '" y="' + m.t + '" width="' + cw + '" height="' + (H - m.t - XA + 8) + '" fill="transparent" style="cursor:pointer"/>';
+    host.innerHTML = s + "</svg>";
+    host.querySelectorAll(".hit").forEach(function (r) {
+      var i = +r.getAttribute("data-i");
+      r.addEventListener("click", function () { setYear(i); });
+      r.addEventListener("pointermove", function (e) {
+        showTip(e, "<b>" + D.years[i] + "</b><br>All Senegal " + fmt(NAT[i].mean) + "%<br>Sorghum zone " + fmt(ZONE[i].mean) + "%<br>No sowing trigger: " + fmt(NAT[i].pctNoStart) + "% / " + fmt(ZONE[i].pctNoStart) + "% of area");
+      });
+      r.addEventListener("pointerleave", hideTip);
+    });
+  }
+
+  /* ---------- one-cell walkthrough ---------- */
+  function drawCell() {
+    var host = $("cellchart"), c = S.cell, yi = S.yi, P = S.P, nc = D.nc, y = D.years[yi];
+    var W = Math.max(280, host.clientWidth), narrow = W < 520, H = narrow ? 250 : 290;
+    var m = { l: 40, r: 12, t: 14, b: 36 }, pw = W - m.l - m.r, ph = H - m.t - m.b, D0 = 15, D1 = 36, nd = D1 - D0 + 1, cw = pw / nd;
+    var kc = M.kcCurve(P), tr = { etc: new Float64Array(36).fill(NaN), aet: new Float64Array(36).fill(NaN), sw: new Float64Array(36).fill(NaN), ks: new Float64Array(36).fill(NaN) };
+    var r = M.simulateCell(D, yi, c, P, kc, tr), rain = D.rain[yi];
+    var ymax = 0;
+    for (var d = D0; d <= D1; d++) { ymax = Math.max(ymax, rain[(d - 1) * nc + c]); if (isFinite(tr.etc[d - 1])) ymax = Math.max(ymax, tr.etc[d - 1], tr.sw[d - 1]); }
+    ymax = Math.max(60, Math.ceil(ymax * 1.08 / 20) * 20);
+    var xs = function (d) { return m.l + (d - D0 + 0.5) * cw; }, ys = function (v) { return m.t + ph * (1 - v / ymax); };
+    var grid = css("--line"), muted = css("--muted"), natC = css("--nat"), zoneC = css("--zone"), rainC = css("--rain"), ink = css("--ink"), sel = css("--sel"), warn = css("--warn");
+    var s = '<svg viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="Rain, crop water need, water supplied and soil water by dekad for the selected cell and year.">';
+    if (r.sos >= 0) s += '<rect x="' + (m.l + (r.sos + 1 - D0) * cw) + '" y="' + m.t + '" width="' + (P.lgp * cw) + '" height="' + ph + '" fill="' + sel + '"/>';
+    for (var v = 0; v <= ymax; v += (ymax > 200 ? 50 : 20)) {
+      s += '<line x1="' + m.l + '" x2="' + (m.l + pw) + '" y1="' + ys(v) + '" y2="' + ys(v) + '" stroke="' + grid + '"/>';
+      s += '<text x="' + (m.l - 6) + '" y="' + (ys(v) + 4) + '" text-anchor="end" font-size="11" fill="' + muted + '">' + v + "</text>";
+    }
+    s += '<text x="' + m.l + '" y="9" font-size="11" fill="' + muted + '">mm per dekad (soil water in mm)</text>';
+    var bw = cw * 0.72;
+    for (d = D0; d <= D1; d++) { var rv = rain[(d - 1) * nc + c]; s += '<rect x="' + (xs(d) - bw / 2) + '" y="' + ys(rv) + '" width="' + bw + '" height="' + (ys(0) - ys(rv)) + '" rx="1.5" fill="' + rainC + '"/>'; }
+    if (r.sos >= 0) {
+      var thr = (1 - P.p) * P.whc;
+      s += '<line x1="' + m.l + '" x2="' + (m.l + pw) + '" y1="' + ys(thr) + '" y2="' + ys(thr) + '" stroke="' + warn + '" stroke-width="1" stroke-dasharray="2 4" opacity="0.8"/>';
+      s += '<text x="' + (m.l + 4) + '" y="' + (ys(thr) - 4) + '" font-size="10.5" fill="' + warn + '">soil water below this line causes stress</text>';
+      var line = function (arr, color, w, dash) {
+        var dd = ""; for (var k = 0; k < 36; k++) { if (isFinite(arr[k])) dd += (dd ? "L" : "M") + xs(k + 1).toFixed(1) + " " + ys(arr[k]).toFixed(1); }
+        return '<path d="' + dd + '" fill="none" stroke="' + color + '" stroke-width="' + w + '" ' + (dash ? 'stroke-dasharray="' + dash + '" ' : "") + 'stroke-linecap="round" stroke-linejoin="round"/>';
+      };
+      s += line(tr.sw, ink, 1.8, "1.5 4") + line(tr.etc, natC, 2.4, "") + line(tr.aet, zoneC, 2.4, "6 4");
+      var x0 = xs(r.sos + 1);
+      s += '<path d="M' + x0 + " " + (ys(0) + 1) + " l-5 9 h10 z" + '" fill="' + ink + '"/>';
+    } else {
+      var t1 = P.sosFirst;
+      s += '<line x1="' + m.l + '" x2="' + (m.l + pw) + '" y1="' + ys(t1) + '" y2="' + ys(t1) + '" stroke="' + warn + '" stroke-dasharray="2 4"/>';
+      s += '<text x="' + (m.l + 2) + '" y="' + (ys(t1) - 4) + '" font-size="10.5" fill="' + warn + '">' + t1 + " mm sowing trigger</text>";
+    }
+    [16, 19, 22, 25, 28, 31, 34].forEach(function (d0) {
+      s += '<line x1="' + (m.l + (d0 - D0) * cw) + '" x2="' + (m.l + (d0 - D0) * cw) + '" y1="' + ys(0) + '" y2="' + (ys(0) + 4) + '" stroke="' + muted + '"/>';
+      s += '<text x="' + (m.l + (d0 - D0) * cw + 3) + '" y="' + (ys(0) + 17) + '" font-size="11" fill="' + muted + '">' + MON[Math.floor((d0 - 1) / 3)] + "</text>";
+    });
+    host.innerHTML = s + "</svg>";
+
+    var cap = $("cell-caption"), inz = D.zone[c] === 1;
+    $("cell-sub").textContent = latLon(c) + " · " + (inz ? "inside" : "outside") + " the sorghum zone · " + y + "." + (r.sos >= 0 ? " Shaded band = growing season. Triangle = sowing." : "");
+    if (r.sos < 0) {
+      cap.textContent = "No sowing trigger in " + y + " at this cell: rain never reached " + P.sosFirst + " mm in a dekad followed by 20 mm over the next two, between 1 June and the latest start that lets the crop finish by 31 December. Try another year, another cell, or a lower trigger.";
+      return;
+    }
+    var stress = -1, empty = -1;
+    for (var k = 0; k < P.lgp; k++) { var dd = r.sos + k; if (stress < 0 && tr.ks[dd] < 0.999) stress = dd + 1; if (empty < 0 && tr.sw[dd] < 5) empty = dd + 1; }
+    var txt = "Sown in dekad " + (r.sos + 1) + " (" + dekadRange(r.sos + 1) + "). Over " + P.lgp + " dekads the crop needed " + r.sumEtc.toFixed(0) + " mm and received " + r.sumAet.toFixed(0) + " mm, so WRSI is " + r.wrsi.toFixed(0) + "%. ";
+    if (stress < 0) txt += "Soil water never fell into the stress zone.";
+    else if (stress === r.sos + 1 && P.initSW < 0.3) txt += "The first dekad is short of water because the soil store starts empty at sowing (try raising \u201CSoil water at sowing\u201D)." + (empty > 0 ? " The store was nearly empty again by dekad " + empty + "." : "");
+    else txt += "Water stress began in dekad " + stress + " (" + dekadRange(stress) + ")" + (empty > 0 ? " and the soil store was nearly empty by dekad " + empty + "." : ".");
+    txt += " Season rain: " + r.seasonRain.toFixed(0) + " mm" + (r.drainage > 1 ? ", of which about " + r.drainage.toFixed(0) + " mm drained away." : ".");
+    cap.textContent = txt;
+  }
+
+  /* ---------- controls ---------- */
+  function setYear(i) { stopPlay(); S.yi = Math.max(0, Math.min(D.years.length - 1, i)); renderYear(); renderTiles(); drawMap(); drawSeries(); drawCell(); }
+  function stopPlay() { if (S.timer) { clearInterval(S.timer); S.timer = null; } $("b-play").textContent = "Play years"; }
+  function wireControls() {
+    $("s-year").addEventListener("input", function (e) { setYear(parseInt(e.target.value, 10) - D.years[0]); });
+    $("b-prev").addEventListener("click", function () { setYear(S.yi - 1); });
+    $("b-next").addEventListener("click", function () { setYear(S.yi + 1); });
+    $("b-play").addEventListener("click", function () {
+      if (S.timer) { stopPlay(); return; }
+      $("b-play").textContent = "Pause";
+      S.timer = setInterval(function () {
+        S.yi = (S.yi + 1) % D.years.length; renderYear(); renderTiles(); drawMap(); drawSeries(); drawCell();
+      }, 1100);
+    });
+    document.querySelectorAll("input[name=mask]").forEach(function (r) {
+      r.addEventListener("change", function () { S.mask = r.value; renderTiles(); drawMap(); });
+    });
+    $("b-reset").addEventListener("click", function () { S.P = M.defaultParams(); refreshSliderText(); recompute(); });
+    document.querySelectorAll("[data-preset]").forEach(function (b) {
+      b.addEventListener("click", function () { S.P = Object.assign(M.defaultParams(), PRESETS[b.getAttribute("data-preset")]); refreshSliderText(); recompute(); });
+    });
+    var raf = 0;
+    function redraw() { cancelAnimationFrame(raf); raf = requestAnimationFrame(function () { if (D) { drawMap(); drawSeries(); drawCell(); } }); }
+    if (window.ResizeObserver) { var ro = new ResizeObserver(redraw); ["map", "series", "cellchart"].forEach(function (id) { ro.observe($(id).parentElement === document.body ? $(id) : $(id).parentElement); }); }
+    window.addEventListener("resize", redraw);
+    if (window.matchMedia) { var mq = matchMedia("(prefers-color-scheme: dark)"); (mq.addEventListener ? mq.addEventListener.bind(mq, "change") : mq.addListener.bind(mq))(redraw); }
+    new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  }
+
+  /* ---------- start ---------- */
+  function start(raw) {
+    D = M.prepare(raw); NX = D.meta.lons.length; NY = D.meta.lats.length;
+    IDX = new Int16Array(NX * NY).fill(-1);
+    for (var c = 0; c < D.nc; c++) IDX[D.meta.cells.row[c] * NX + D.meta.cells.col[c]] = c;
+    var s = $("s-year"); s.min = D.years[0]; s.max = D.years[D.years.length - 1];
+    var dr = M.runAll(D, M.defaultParams()); DEF_NAT = M.allStats(D, dr, D.land); DEF_ZONE = M.allStats(D, dr, D.zone);
+    // open on the poorest year for the sorghum zone, and on a zone cell near Tambacounda
+    var worst = 0; DEF_ZONE.forEach(function (st, i) { if (st.mean < DEF_ZONE[worst].mean) worst = i; });
+    S.yi = worst;
+    var best = Infinity; for (c = 0; c < D.nc; c++) {
+      if (!D.zone[c]) continue;
+      var dl = Math.pow(D.meta.lats[D.meta.cells.row[c]] - 13.9, 2) + Math.pow(D.meta.lons[D.meta.cells.col[c]] + 13.6, 2);
+      if (dl < best) { best = dl; S.cell = c; }
+    }
+    $("year-hint").textContent = "Opened on " + D.years[worst] + ", the poorest year for the sorghum zone with default assumptions.";
+    buildSliders(); drawLegend(); wireControls(); wireMap(); recompute();
+  }
+
+  fetch("data.json").then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(start).catch(function (e) {
+    var d = document.createElement("div"); d.className = "err"; d.setAttribute("role", "alert");
+    d.textContent = "The synthetic rainfall data (data.json) could not be loaded (" + e.message + "). Reload the page; if it persists, the data file may not have been published with the page.";
+    $("app").prepend(d);
+  });
+})();
+</script>
+
+</body>
+</html>
