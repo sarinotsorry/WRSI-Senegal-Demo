@@ -309,6 +309,7 @@ details li { margin-top: 4px; }
   /* raw = parsed data.json: [ {meta}, {year, rain_b64}, ... ] */
   function prepare(raw) {
     var meta = raw[0].meta, nc = meta.cells.row.length;
+    if (!meta.whc || !raw[1] || !raw[1].pet_b64) throw new Error("data.json does not match this page (it is an older version). Upload index.html and data.json from the same download, then hard-refresh");
     var rain = [], pet = [];
     for (var k = 1; k < raw.length; k++) {
       var u = b64ToU16(raw[k].rain_b64), f = new Float32Array(u.length), v = b64ToU16(raw[k].pet_b64), g = new Float32Array(v.length);
